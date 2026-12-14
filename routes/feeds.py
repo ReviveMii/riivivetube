@@ -23,11 +23,33 @@ import xml.etree.ElementTree as ET
 from flask import Blueprint, request, Response, jsonify, abort
 
 from config import CATEGORY_MAP, thumbnail_url_cache
-from scraper import scrape
+from scraper import scrape, Paging, DEFAULT_PAGE_SIZE
+from urllib.parse import urlencode
 from thumbnails import get_first_video_id_from_route
 from thumbnails import queue_standby
 
 bp = Blueprint('feeds', __name__)
+
+
+def _int_arg(name, default):
+    try:
+        return int(request.args.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
+
+def get_paging():
+    """read the GData paging parameters the player sends."""
+    start = _int_arg('start-index', 1)
+    count = _int_arg('max-results', DEFAULT_PAGE_SIZE)
+
+    def href_for_start(next_start):
+        args = request.args.to_dict(flat=True)
+        args['start-index'] = next_start
+        args['max-results'] = count
+        return request.base_url + '?' + urlencode(args)
+
+    return Paging(start, count, href_for_start)
 
 
 @bp.route('/complete/search')
@@ -68,7 +90,7 @@ def api_videos():
     if not query:
         return jsonify({"error": "Missing 'q' parameter"}), 400
     try:
-        return scrape.search(query)
+        return scrape.search(query, get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -76,7 +98,7 @@ def api_videos():
 @bp.route('/feeds/api/users/trends/favorites')
 def trending():
     try:
-        return scrape.trends()
+        return scrape.trends(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -84,7 +106,7 @@ def trending():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_Music')
 def trending_music():
     try:
-        return scrape.music()
+        return scrape.music(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -92,7 +114,7 @@ def trending_music():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_Games')
 def trending_gaming():
     try:
-        return scrape.gaming()
+        return scrape.gaming(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -100,7 +122,7 @@ def trending_gaming():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_Sports')
 def trending_sports():
     try:
-        return scrape.sports()
+        return scrape.sports(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -108,7 +130,7 @@ def trending_sports():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_FilmAnimation')
 def trending_film_animation():
     try:
-        return scrape.film_animation()
+        return scrape.film_animation(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -116,7 +138,7 @@ def trending_film_animation():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_Entertainment')
 def trending_entertainment():
     try:
-        return scrape.entertainment()
+        return scrape.entertainment(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -124,7 +146,7 @@ def trending_entertainment():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_Comedy')
 def trending_comedy():
     try:
-        return scrape.comedy()
+        return scrape.comedy(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -132,7 +154,7 @@ def trending_comedy():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_NewsPolitics')
 def trending_news_politics():
     try:
-        return scrape.news_politics()
+        return scrape.news_politics(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -140,7 +162,7 @@ def trending_news_politics():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_PeopleBlogs')
 def trending_people_blogs():
     try:
-        return scrape.people_blogs()
+        return scrape.people_blogs(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -148,7 +170,7 @@ def trending_people_blogs():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_ScienceTech')
 def trending_science_technology():
     try:
-        return scrape.science_technology()
+        return scrape.science_technology(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -156,7 +178,7 @@ def trending_science_technology():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_HowtoStyle')
 def trending_howto_style():
     try:
-        return scrape.howto_style()
+        return scrape.howto_style(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -164,7 +186,7 @@ def trending_howto_style():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_Education')
 def trending_education():
     try:
-        return scrape.education()
+        return scrape.education(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -172,7 +194,7 @@ def trending_education():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_PetsAnimals')
 def trending_pets_animals():
     try:
-        return scrape.pets_animals()
+        return scrape.pets_animals(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -180,7 +202,7 @@ def trending_pets_animals():
 @bp.route('/feeds/api/standardfeeds/US/most_popular_Live')
 def trending_live():
     try:
-        return scrape.live()
+        return scrape.live(get_paging())
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
