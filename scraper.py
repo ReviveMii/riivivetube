@@ -22,14 +22,36 @@ import time
 import youtubei
 import livestream
 
+DEFAULT_PAGE_SIZE = 25
+MAX_PAGE_SIZE = 50  # has to be the same as the player's
+
+
+class Paging:
+    """GData paging window. start is like the start-index query parameter."""
+
+    def __init__(self, start=1, count=DEFAULT_PAGE_SIZE, href_for_start=None):
+        self.start = max(1, int(start))
+        self.count = min(MAX_PAGE_SIZE, max(1, int(count)))
+        self.href_for_start = href_for_start
+
+    def next_href(self, next_start):
+        return self.href_for_start(next_start) if self.href_for_start else ""
+
+
 class Scraper:
-    def generateXML(self, json_data):
+    def generateXML(self, json_data, total=None, start=1, per_page=None, next_href=None):
+        if total is None:
+            total = len(json_data)
+        if per_page is None:
+            per_page = DEFAULT_PAGE_SIZE
         xml_string = '<?xml version=\'1.0\' encoding=\'UTF-8\'?>'
         xml_string += '<feed xmlns:openSearch=\'http://a9.com/-/spec/opensearch/1.1/\' xmlns:media=\'http://search.yahoo.com/mrss/\' xmlns:yt=\'http://www.youtube.com/xml/schemas/2015\'>'
         xml_string += '<title type=\'text\'>Videos</title>'
-        xml_string += f'<openSearch:totalResults>{len(json_data)}</openSearch:totalResults>'
-        xml_string += '<openSearch:startIndex>1</openSearch:startIndex>'
-        xml_string += '<openSearch:itemsPerPage>20</openSearch:itemsPerPage>'
+        xml_string += f'<openSearch:totalResults>{total}</openSearch:totalResults>'
+        xml_string += f'<openSearch:startIndex>{start}</openSearch:startIndex>'
+        xml_string += f'<openSearch:itemsPerPage>{per_page}</openSearch:itemsPerPage>'
+        if next_href:
+            xml_string += '<link rel="next" type="application/atom+xml" href="' + self.escape_xml(next_href) + '"/>'
 
         for item in json_data:
             xml_string += '<entry>'
@@ -55,9 +77,14 @@ class Scraper:
         xml_string += '</feed>'
         return xml_string
 
-    def search(self, query):
-        results = youtubei.innertube_search(query)
-        return Response(self.generateXML(self._mark_live(results)), mimetype='text/atom+xml')
+    def search(self, query, paging=None, params=""):
+        paging = paging or Paging()
+        page = youtubei.innertube_search_page(query, start=paging.start - 1, count=paging.count, params=params)
+        items = self._mark_live(page["items"])
+        next_href = paging.next_href(paging.start + paging.count) if page["has_more"] else None
+        xml = self.generateXML(items, total=page["total"], start=paging.start,
+                               per_page=paging.count, next_href=next_href)
+        return Response(xml, mimetype='text/atom+xml')
 
     @staticmethod
     def _mark_live(results):
@@ -70,48 +97,49 @@ class Scraper:
             out.append(r)
         return out
 
-    def trends(self, type_param=None):
-        return self.search("YouTube")
+    def trends(self, paging=None):
+        return self.search("YouTube", paging)
 
-    def music(self, type_param=None):
-        return self.search("music")
+    def music(self, paging=None):
+        return self.search("music", paging)
 
-    def gaming(self, type_param=None):
-        return self.search("gaming")
+    def gaming(self, paging=None):
+        return self.search("gaming", paging)
 
-    def sports(self, type_param=None):
-        return self.search("sports")
+    def sports(self, paging=None):
+        return self.search("sports", paging)
 
-    def film_animation(self, type_param=None):
-        return self.search("film and animation")
+    def film_animation(self, paging=None):
+        return self.search("film and animation", paging)
 
-    def entertainment(self, type_param=None):
-        return self.search("entertainment")
+    def entertainment(self, paging=None):
+        return self.search("entertainment", paging)
 
-    def comedy(self, type_param=None):
-        return self.search("comedy")
+    def comedy(self, paging=None):
+        return self.search("comedy", paging)
 
-    def news_politics(self, type_param=None):
-        return self.search("news")
+    def news_politics(self, paging=None):
+        return self.search("news", paging)
 
-    def people_blogs(self, type_param=None):
-        return self.search("vlog")
+    def people_blogs(self, paging=None):
+        return self.search("vlog", paging)
 
-    def science_technology(self, type_param=None):
-        return self.search("science and technology")
+    def science_technology(self, paging=None):
+        return self.search("science and technology", paging)
 
-    def howto_style(self, type_param=None):
-        return self.search("how to and style")
+    def howto_style(self, paging=None):
+        return self.search("how to and style", paging)
 
-    def education(self, type_param=None):
-        return self.search("education")
+    def education(self, paging=None):
+        return self.search("education", paging)
 
-    def pets_animals(self, type_param=None):
-        return self.search("pets and animals")
+    def pets_animals(self, paging=None):
+        return self.search("pets and animals", paging)
 
     _live_cache = (0, [])
 
-    def live(self, type_param=None):
+    def live(self, paging=None):
+        paging = paging or Paging()
         import random
         from concurrent.futures import ThreadPoolExecutor
         t, live = Scraper._live_cache
@@ -131,7 +159,13 @@ class Scraper:
             random.shuffle(live)
             live = live[:25]
             Scraper._live_cache = (time.time(), live)
-        return Response(self.generateXML(self._mark_live(live)), mimetype='text/atom+xml')
+        lo = paging.start - 1
+        window = live[lo:lo + paging.count]
+        has_more = lo + paging.count < len(live)
+        next_href = paging.next_href(paging.start + paging.count) if has_more else None
+        xml = self.generateXML(self._mark_live(window), total=len(live), start=paging.start,
+                               per_page=paging.count, next_href=next_href)
+        return Response(xml, mimetype='text/atom+xml')
 
     @staticmethod
     def escape_xml(s):
