@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import re
 import requests
 from flask import Blueprint, request, Response, abort
+from paginate import paginate_feed_xml
 
 import youtubei
 
@@ -67,7 +68,7 @@ def feeds_watch_later_default():
     xml_data, status = youtubei.fetch_watch_later(oauth_token)
     if xml_data is None:
         return Response(status=status)
-    return Response(xml_data, mimetype="text/atom+xml")
+    return Response(paginate_feed_xml(xml_data), mimetype="text/atom+xml")
 
 
 @bp.route("/feeds/api/users/default/favorites", methods=["GET"])
@@ -78,7 +79,7 @@ def feeds_favorites_default():
     xml_data, status = youtubei.fetch_favorites(oauth_token)
     if xml_data is None:
         return Response(status=status)
-    return Response(xml_data, mimetype="text/atom+xml")
+    return Response(paginate_feed_xml(xml_data), mimetype="text/atom+xml")
 
 
 @bp.route("/feeds/api/users/default", methods=["GET"])
@@ -154,7 +155,7 @@ def feeds_subscriptions_default():
     xml_data, status = youtubei.fetch_subscriptions(oauth_token)
     if xml_data is None:
         return Response(status=status)
-    return Response(xml_data, mimetype="text/atom+xml")
+    return Response(paginate_feed_xml(xml_data), mimetype="text/atom+xml")
 
 
 @bp.route("/feeds/api/users/default/playlists", methods=["GET"])
@@ -165,7 +166,7 @@ def feeds_playlists_default():
     xml_data, status = youtubei.fetch_playlists(oauth_token)
     if xml_data is None:
         return Response(status=status)
-    return Response(xml_data, mimetype="text/atom+xml")
+    return Response(paginate_feed_xml(xml_data), mimetype="text/atom+xml")
 
 
 @bp.route("/feeds/api/users/<user_id>/uploads", methods=["GET"])
@@ -174,7 +175,7 @@ def feeds_user_uploads(user_id):
     xml_data, status = youtubei.fetch_channel_uploads(user_id, oauth_token)
     if xml_data is None:
         return Response(status=status)
-    return Response(xml_data, mimetype="text/atom+xml")
+    return Response(paginate_feed_xml(xml_data), mimetype="text/atom+xml")
 
 
 @bp.route("/feeds/api/playlists/<playlist_id>", methods=["GET"])
@@ -183,4 +184,4 @@ def feeds_playlist_videos(playlist_id):
     xml_data, status = youtubei.fetch_playlist_videos(playlist_id, oauth_token)
     if xml_data is None:
         return Response(status=status)
-    return Response(xml_data, mimetype="text/atom+xml")
+    return Response(paginate_feed_xml(xml_data), mimetype="text/atom+xml")
