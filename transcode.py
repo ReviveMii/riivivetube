@@ -85,7 +85,8 @@ def _run_transcode_job(video_id, videofile_path, job):
         attempts.append(('ios_producer,visionos', []))
 
         for clients, extra in attempts:
-            ytdlp_cmd = ytdlp_base + ['--extractor-args', f'youtube:player_client={clients}'] + extra
+            ytdlp_cmd = ytdlp_base + ['--extractor-args', f'youtube:player_client={clients}',
+                                      '--socket-timeout', '5', '--retries', '1'] + extra
             result = subprocess.run(ytdlp_cmd, capture_output=True, text=True)
             if result.returncode == 0:
                 break

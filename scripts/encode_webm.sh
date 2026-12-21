@@ -39,7 +39,7 @@ pids=()
 for i in $(seq 0 $((N-1))); do
   start=$(awk -v s="$seg" -v i="$i" 'BEGIN{printf "%.6f", s*i}')
   if [ "$i" -lt $((N-1)) ]; then t="-t $seg"; else t=""; fi
-  ffmpeg -v error -nostdin -y -ss "$start" $t -i "$in" -an \
+  ffmpeg -v error -nostdin -y -threads 1 -ss "$start" $t -i "$in" -an \
     -vf "fps=$FPS,scale=-2:'min($HEIGHT,ih)':flags=fast_bilinear" \
     -c:v libvpx -deadline realtime -cpu-used 16 \
     -lag-in-frames 0 -auto-alt-ref 0 -g 300 \
@@ -48,8 +48,41 @@ for i in $(seq 0 $((N-1))); do
   pids+=($!)
 done
 
-ffmpeg -v error -nostdin -y -i "$in" -vn -map 0:a:0? \
-  -c:a libvorbis -b:a 128k -ac 2 -ar 44100 "$tmp/a.ogg" 2>/dev/null &
+audio_single() {
+  ffmpeg -v error -nostdin -y -i "$in" -vn -map 0:a:0? \
+    -c:a libvorbis -b:a 128k -ac 2 -ar 44100 "$tmp/a.mka" 2>/dev/null
+}
+
+audio_chunks() {
+  local n=$1 j
+  local cuts
+  cuts=$(awk -v d="$dur" -v n="$n" 'BEGIN{B=2048; R=44100; L=24; T=8
+    nb=int((d*R+B-1)/B)
+    for(j=0;j<n;j++){
+      s=int(j*nb/n+0.5)*B/R; e=(j==n-1)?d:int((j+1)*nb/n+0.5)*B/R
+      st=(j>0)?s-L*B/R:0; if(st<0)st=0
+      en=(j==n-1)?-1:e+T*B/R
+      printf "%.6f %.6f %.6f %.6f\n", st, (en<0?-1:en-st), s-st, (j==n-1?-1:e-st)}}')
+  local ap=() k=0 st len a b
+  while read -r st len a b; do
+    if [ "$len" = "-1" ]; then t=""; else t="-t $len"; fi
+    ffmpeg -v error -nostdin -y -threads 1 -ss "$st" $t -i "$in" -vn -map 0:a:0 \
+      -c:a libvorbis -b:a 128k -ac 2 -ar 44100 "$tmp/ac$k.ogg" 2>/dev/null &
+    ap+=($!); k=$((k+1))
+  done <<< "$cuts"
+  for p in "${ap[@]}"; do wait "$p" || return 1; done
+  : > "$tmp/alist.txt"; k=0
+  while read -r st len a b; do
+    cut=(); [ "$(awk -v a="$a" 'BEGIN{print (a>0)}')" = 1 ] && cut+=(-ss "$a")
+    [ "$b" != "-1.000000" ] && cut+=(-to "$b")
+    ffmpeg -v error -nostdin -y -i "$tmp/ac$k.ogg" "${cut[@]}" -c copy "$tmp/at$k.ogg" || return 1
+    echo "file 'at$k.ogg'" >> "$tmp/alist.txt"; k=$((k+1))
+  done <<< "$cuts"
+  ffmpeg -v error -nostdin -y -f concat -safe 0 -i "$tmp/alist.txt" -c copy "$tmp/a.mka"
+}
+
+NA=$(awk -v d="$dur" 'BEGIN{n=int((d+479)/480); if(n>4)n=4; print n}')
+( if [ "$NA" -gt 1 ]; then audio_chunks "$NA" 2>/dev/null || { rm -f "$tmp/a.mka"; audio_single; }; else audio_single; fi ) &
 apid=$!
 fail=0
 for p in "${pids[@]}"; do wait "$p" || fail=1; done
@@ -57,8 +90,8 @@ wait "$apid" 2>/dev/null
 [ "$fail" -eq 1 ] && { echo "video segment failed" >&2; exit 1; }
 for i in $(seq 0 $((N-1))); do echo "file 'v$i.webm'"; done > "$tmp/list.txt"
 
-if [ -s "$tmp/a.ogg" ]; then
-  maps=(-i "$tmp/a.ogg" -map 0:v -map 1:a)
+if [ -s "$tmp/a.mka" ]; then
+  maps=(-i "$tmp/a.mka" -map 0:v -map 1:a)
 else
   maps=(-map 0:v)
 fi
