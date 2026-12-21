@@ -17,7 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 
 import os
-from flask import Blueprint, send_file, abort
+from flask import Blueprint, send_from_directory
 
 bp = Blueprint('static_files', __name__)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
