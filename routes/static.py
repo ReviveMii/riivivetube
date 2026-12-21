@@ -20,21 +20,14 @@ import os
 from flask import Blueprint, send_file, abort
 
 bp = Blueprint('static_files', __name__)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-@bp.route("/cookies.txt")
-def cookiestxt():
-    abort(404)
+@bp.route("/crossdomain.xml")
+def crossdomain():
+    return send_from_directory(ROOT, "crossdomain.xml")
 
 
-@bp.route("/webhook.txt")
-def webhooktxt():
-    abort(404)
-
-
-@bp.route("/<path:filename>")
-def serve_video(filename):
-    file_path = os.path.join(filename)
-    if not os.path.exists(file_path):
-        abort(404)
-    return send_file(file_path)
+@bp.route("/assets/<path:filename>")
+def serve_asset(filename):
+    return send_from_directory(os.path.join(ROOT, "assets"), filename)
