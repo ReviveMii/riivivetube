@@ -144,6 +144,8 @@ def _tile_to_fields(tile):
     meta = tile.get("metadata", {}).get("tileMetadataRenderer", {})
 
     video_id = tile.get("contentId", "")
+    if len(video_id) == 13 and video_id.startswith("RD"):
+        video_id = video_id[2:]
 
     length_text = ""
     for overlay in header.get("thumbnailOverlays", []):
