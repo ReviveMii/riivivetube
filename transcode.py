@@ -68,37 +68,28 @@ def _run_transcode_job(video_id, videofile_path, job):
     tmp_path = job["tmp_path"]
     downloaded_path = f"/tmp/{video_id}_src.mp4"
     try:
+        ytdlp_base = [
+            'yt-dlp',
+            f'https://www.youtube.com/watch?v={video_id}',
+            '-f', '18/bv*[vcodec^=avc1]+ba[acodec^=mp4a]',
+            '-S', 'res:360',
+            '--merge-output-format', 'mp4',
+            '-o', downloaded_path
+        ]
+        attempts = []
         if Path("cookies.txt").exists():
-            ytdlp_cmd = [
-                'yt-dlp',
-                f'https://www.youtube.com/watch?v={video_id}',
-                '-f', '18',
-                '--extractor-args', 'youtube:player_client=mweb,tv_simply,web,web_embedded',
-                '--cookies', 'cookies.txt',
-                '-o', downloaded_path
-            ]
-            result = subprocess.run(ytdlp_cmd, capture_output=True, text=True)
-
-            if result.returncode != 0:
-                print(f"WARNING: yt-dlp clients with cookies failed, are cookies missing?")
-                ytdlp_cmd = [
-                    'yt-dlp',
-                    f'https://www.youtube.com/watch?v={video_id}',
-                    '-f', '18',
-                    '--extractor-args', 'youtube:player_client=android',
-                    '-o', downloaded_path
-                ]
-                result = subprocess.run(ytdlp_cmd, capture_output=True, text=True)
+            attempts.append(('mweb,tv_simply', ['--cookies', 'cookies.txt']))
         else:
-            print(f"WARNING: cookies.txt not found")
-            ytdlp_cmd = [
-                'yt-dlp',
-                f'https://www.youtube.com/watch?v={video_id}',
-                '-f', '18',
-                '--extractor-args', 'youtube:player_client=android',
-                '-o', downloaded_path
-            ]
+            print("WARNING: cookies.txt not found", flush=True)
+        # these clients do not support cookies (for riivivetube instances without js runtime / cookies)
+        attempts.append(('ios_producer,visionos', []))
+
+        for clients, extra in attempts:
+            ytdlp_cmd = ytdlp_base + ['--extractor-args', f'youtube:player_client={clients}'] + extra
             result = subprocess.run(ytdlp_cmd, capture_output=True, text=True)
+            if result.returncode == 0:
+                break
+            print(f"WARNING: yt-dlp failed ({clients}): {result.stderr[-1000:]}", flush=True)
 
         if result.returncode != 0:
             job["error_kind"] = "download"
